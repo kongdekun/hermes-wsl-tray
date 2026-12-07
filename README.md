@@ -62,6 +62,14 @@ python3 tools/genicons.py          # only if you change icons
 GOOS=windows GOARCH=amd64 go build -ldflags "-H=windowsgui -s -w" -o dist/HermesWSLTray.exe .
 ```
 
+## Releases
+
+Pushing a `v*` tag triggers [.github/workflows/release.yml](.github/workflows/release.yml): it builds the exe (with the tag injected as the tray's version), zips it with the docs and publishes a GitHub Release. Pushes and PRs to `main` run a build check via [ci.yml](.github/workflows/ci.yml).
+
+```bash
+git tag v1.2.0 && git push origin v1.2.0
+```
+
 ## License
 
 [MIT](LICENSE)

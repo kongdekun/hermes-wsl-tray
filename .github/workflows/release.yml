@@ -1,0 +1,39 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Vet
+        run: GOOS=windows GOARCH=amd64 go vet ./...
+      - name: Build
+        run: >
+          GOOS=windows GOARCH=amd64 go build
+          -ldflags "-H=windowsgui -s -w -X main.version=${GITHUB_REF_NAME}"
+          -o dist/HermesWSLTray.exe .
+      - name: Package
+        run: |
+          cp README.md README.zh-CN.md LICENSE dist/
+          cd dist && zip HermesWSLTray-${GITHUB_REF_NAME}-windows-amd64.zip HermesWSLTray.exe README.md README.zh-CN.md LICENSE
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            "dist/HermesWSLTray.exe" \
+            "dist/HermesWSLTray-${GITHUB_REF_NAME}-windows-amd64.zip" \
+            --generate-notes --title "${GITHUB_REF_NAME}" \
+          || gh release upload "${GITHUB_REF_NAME}" \
+            "dist/HermesWSLTray.exe" \
+            "dist/HermesWSLTray-${GITHUB_REF_NAME}-windows-amd64.zip" --clobber

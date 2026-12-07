@@ -1,0 +1,21 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Vet
+        run: GOOS=windows GOARCH=amd64 go vet ./...
+      - name: Build
+        run: GOOS=windows GOARCH=amd64 go build -ldflags "-H=windowsgui -s -w" -o dist/HermesWSLTray.exe .
+      - name: Check artifact
+        run: file dist/HermesWSLTray.exe | grep -q "PE32+ executable.*GUI"

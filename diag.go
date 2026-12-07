@@ -13,7 +13,7 @@ import (
 // apart, writes it to diag.txt next to the exe and opens it in Notepad.
 func runDiag(cfg *Config) (string, error) {
 	var b strings.Builder
-	fmt.Fprintf(&b, "HermesWSLTray 诊断 — %s\n", time.Now().Format("2006-01-02 15:04:05"))
+	fmt.Fprintf(&b, "HermesWSLTray 诊断（%s） — %s\n", version, time.Now().Format("2006-01-02 15:04:05"))
 	fmt.Fprintf(&b, "config: distro=%q panel_url=%q check_addr=%q keepalive_mode=%q\n\n",
 		cfg.Distro, cfg.PanelURL, cfg.CheckAddr, cfg.KeepaliveMode)
 

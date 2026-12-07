@@ -19,7 +19,8 @@ var iconAmber []byte
 //go:embed icons/gray.ico
 var iconGray []byte
 
-const appTitle = "Hermes WSL 托盘 v1.0"
+// version is injected at release build time via -ldflags "-X main.version=vX.Y.Z".
+var version = "dev"
 
 type state int
 
@@ -48,7 +49,7 @@ func onReady() {
 	cfg = loadConfig()
 
 	systray.SetIcon(iconGray)
-	systray.SetTooltip(appTitle)
+	systray.SetTooltip("Hermes WSL 托盘 " + version)
 
 	mStatus = systray.AddMenuItem("状态：正在检测…", "")
 	mStatus.Disable()
