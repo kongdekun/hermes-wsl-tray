@@ -57,7 +57,8 @@ func decodeUTF16(b []byte) string {
 }
 
 // wslRunning reports whether the target distro appears in `wsl --list --running`.
-// With an empty Distro config, any running distro counts.
+// With an empty Distro config, any running distro counts. Localized
+// "no running distributions" notices (and other non-name lines) must NOT count.
 func wslRunning(ctx context.Context, cfg *Config) bool {
 	c := hiddenCmd("wsl.exe", "--list", "--running", "--quiet")
 	out, err := c.Output()
@@ -65,12 +66,11 @@ func wslRunning(ctx context.Context, cfg *Config) bool {
 		return false
 	}
 	names := decodeUTF16(out)
+	entries := distroLines(names)
 	if cfg.Distro == "" {
-		return strings.TrimSpace(names) != ""
+		return len(entries) > 0
 	}
-	for _, line := range strings.Split(names, "\n") {
-		line = strings.TrimSpace(strings.ReplaceAll(line, "\x00", ""))
-		line = strings.TrimPrefix(line, "* ")
+	for _, line := range entries {
 		if strings.EqualFold(line, cfg.Distro) {
 			return true
 		}
@@ -78,14 +78,93 @@ func wslRunning(ctx context.Context, cfg *Config) bool {
 	return false
 }
 
-// hermesUp reports whether the dashboard port accepts a TCP connection.
+// distroLines strips the noise from `wsl --list` output: \x00 padding, the
+// default marker, and localized informational notices such as
+// "Windows Subsystem for Linux has no running distributions."
+func distroLines(s string) []string {
+	var out []string
+	for _, line := range strings.Split(s, "\n") {
+		line = strings.ReplaceAll(line, "\x00", "")
+		line = strings.TrimSpace(line)
+		line = strings.TrimSpace(strings.TrimPrefix(line, "* "))
+		line = strings.TrimSpace(strings.TrimSuffix(line, " (Default)"))
+		line = strings.TrimSpace(strings.TrimSuffix(line, " (default)"))
+		line = strings.TrimSpace(strings.TrimSuffix(line, " (默认)"))
+		if line == "" {
+			continue
+		}
+		low := strings.ToLower(line)
+		if strings.Contains(low, "no running distribution") ||
+			strings.Contains(line, "没有正在运行") || strings.Contains(line, "沒有正在執行") ||
+			strings.Contains(low, "windows subsystem for linux") {
+			continue
+		}
+		out = append(out, line)
+	}
+	return out
+}
+
+// hermesUp reports whether the Hermes port accepts a TCP connection.
+// It first tries check_addr as configured; if that host is loopback and the
+// dial fails, it retries the same port on the WSL VM's own IP (WSL NAT
+// localhost forwarding can be stale right after a Windows boot).
 func hermesUp(cfg *Config) bool {
-	conn, err := net.DialTimeout("tcp", cfg.CheckAddr, 1200*time.Millisecond)
+	if dialTCP(cfg.CheckAddr) {
+		return true
+	}
+	host, port, err := net.SplitHostPort(cfg.CheckAddr)
+	if err != nil {
+		return false
+	}
+	if host != "127.0.0.1" && host != "localhost" && host != "::1" {
+		return false
+	}
+	ip := cachedWslIP(cfg)
+	if ip == "" {
+		return false
+	}
+	return dialTCP(net.JoinHostPort(ip, port))
+}
+
+func dialTCP(addr string) bool {
+	conn, err := net.DialTimeout("tcp", addr, 1200*time.Millisecond)
 	if err != nil {
 		return false
 	}
 	_ = conn.Close()
 	return true
+}
+
+var wslIPCache struct {
+	sync.Mutex
+	ip string
+	at time.Time
+}
+
+// cachedWslIP returns the WSL VM's IP (first address from `hostname -I`),
+// cached for 60 seconds so polling stays cheap.
+func cachedWslIP(cfg *Config) string {
+	wslIPCache.Lock()
+	if wslIPCache.ip != "" && time.Since(wslIPCache.at) < 60*time.Second {
+		ip := wslIPCache.ip
+		wslIPCache.Unlock()
+		return ip
+	}
+	wslIPCache.Unlock()
+	c := hiddenCmd("wsl.exe", wslArgs(cfg, "--exec", "sh", "-c", "hostname -I")...)
+	out, err := c.Output()
+	if err != nil {
+		return ""
+	}
+	fields := strings.Fields(decodeUTF16(out))
+	if len(fields) == 0 {
+		return ""
+	}
+	wslIPCache.Lock()
+	wslIPCache.ip = fields[0]
+	wslIPCache.at = time.Now()
+	wslIPCache.Unlock()
+	return fields[0]
 }
 
 // keepalive manages the optional `sleep infinity` child that holds the WSL

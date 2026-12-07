@@ -72,6 +72,7 @@ func onReady() {
 	if autostartEnabled() {
 		mAutostart.Check()
 	}
+	mDiag := systray.AddMenuItem("诊断（生成 diag.txt）", "收集现场信息并用记事本打开，排查状态显示问题")
 	mQuit := systray.AddMenuItem("退出", "退出托盘（不影响 WSL 运行状态）")
 
 	mStart.Click(func() {
@@ -139,6 +140,16 @@ func onReady() {
 				mAutostart.Uncheck()
 			}
 		}
+	})
+	mDiag.Click(func() {
+		go func() {
+			mStatus.SetTitle("状态：正在收集诊断信息…")
+			if path, err := runDiag(cfg); err != nil {
+				mStatus.SetTitle("状态：诊断失败 — " + err.Error())
+			} else {
+				mStatus.SetTitle("状态：诊断已写入 " + path)
+			}
+		}()
 	})
 	mQuit.Click(func() { systray.Quit() })
 
